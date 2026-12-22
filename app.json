@@ -28,6 +28,12 @@
     },
     "plugins": [
       "expo-sqlite"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ebd3361b-da81-435b-bebc-619fcb8ec762"
+      }
+    },
+    "owner": "danysdeveloper"
   }
 }
