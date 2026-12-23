@@ -11,6 +11,8 @@ type DataContextValue = {
   error: string | null;
   reload: () => Promise<void>;
   addSupplier: (name: string, note: string) => Promise<void>;
+  updateSupplier: (id: number, name: string, note: string) => Promise<void>;
+  setSupplierActive: (id: number, active: boolean) => Promise<void>;
   addProduct: (input: NewProduct) => Promise<void>;
   addSale: (input: NewSale) => Promise<void>;
 };
@@ -96,6 +98,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [db, reload]
   );
 
+  const updateSupplier = useCallback(
+    async (id: number, name: string, note: string) => {
+      await repo.updateSupplier(db, id, name, note);
+      await reload();
+    },
+    [db, reload]
+  );
+
+  const setSupplierActive = useCallback(
+    async (id: number, active: boolean) => {
+      await repo.setSupplierActive(db, id, active);
+      await reload();
+    },
+    [db, reload]
+  );
+
   const addProduct = useCallback(
     async (input: NewProduct) => {
       await repo.addProduct(db, input);
@@ -121,10 +139,24 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       error,
       reload,
       addSupplier,
+      updateSupplier,
+      setSupplierActive,
       addProduct,
       addSale,
     }),
-    [suppliers, products, sales, loading, error, reload, addSupplier, addProduct, addSale]
+    [
+      suppliers,
+      products,
+      sales,
+      loading,
+      error,
+      reload,
+      addSupplier,
+      updateSupplier,
+      setSupplierActive,
+      addProduct,
+      addSale,
+    ]
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

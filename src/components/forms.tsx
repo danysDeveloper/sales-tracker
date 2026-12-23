@@ -65,6 +65,7 @@ export function ModalShell({
   onClose,
   onSubmit,
   submitLabel = 'Guardar',
+  submitTone = 'default',
   canSubmit = true,
   children,
 }: {
@@ -73,6 +74,7 @@ export function ModalShell({
   onClose: () => void;
   onSubmit: () => void;
   submitLabel?: string;
+  submitTone?: 'default' | 'danger';
   canSubmit?: boolean;
   children: React.ReactNode;
 }) {
@@ -97,7 +99,12 @@ export function ModalShell({
 
           <View style={styles.sheetFooter}>
             <SecondaryButton label="Cancelar" onPress={onClose} />
-            <PrimaryButton label={submitLabel} onPress={onSubmit} disabled={!canSubmit} />
+            <PrimaryButton
+              label={submitLabel}
+              onPress={onSubmit}
+              tone={submitTone}
+              disabled={!canSubmit}
+            />
           </View>
         </View>
       </View>
@@ -346,10 +353,12 @@ export function PrimaryButton({
   label,
   onPress,
   disabled,
+  tone = 'default',
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  tone?: 'default' | 'danger';
 }) {
   const [focused, setFocused] = useState(false);
 
@@ -363,8 +372,13 @@ export function PrimaryButton({
       onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.primaryButton,
+        tone === 'danger' ? styles.primaryButtonDanger : null,
         disabled ? styles.buttonDisabled : null,
-        pressed && !disabled ? styles.primaryPressed : null,
+        pressed && !disabled
+          ? tone === 'danger'
+            ? styles.primaryPressedDanger
+            : styles.primaryPressed
+          : null,
         focused ? theme.focusRing : null,
       ]}
     >
@@ -375,22 +389,46 @@ export function PrimaryButton({
   );
 }
 
-export function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+export function SecondaryButton({
+  label,
+  onPress,
+  disabled,
+  tone = 'default',
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone?: 'default' | 'danger';
+}) {
   const [focused, setFocused] = useState(false);
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(disabled) }}
       onPress={onPress}
+      disabled={disabled}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.secondaryButton,
-        pressed ? styles.secondaryPressed : null,
+        tone === 'danger' ? styles.secondaryButtonDanger : null,
+        disabled ? styles.buttonDisabled : null,
+        pressed && !disabled
+          ? tone === 'danger'
+            ? styles.secondaryPressedDanger
+            : styles.secondaryPressed
+          : null,
         focused ? theme.focusRing : null,
       ]}
     >
-      <Text style={styles.secondaryButtonText} numberOfLines={1}>
+      <Text
+        style={[
+          styles.secondaryButtonText,
+          tone === 'danger' ? styles.secondaryButtonTextDanger : null,
+        ]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
     </Pressable>
@@ -639,6 +677,12 @@ const styles = StyleSheet.create({
   primaryPressed: {
     backgroundColor: theme.colors.inkSoft,
   },
+  primaryButtonDanger: {
+    backgroundColor: theme.colors.negative,
+  },
+  primaryPressedDanger: {
+    opacity: 0.86,
+  },
   primaryButtonText: {
     ...theme.type.bodyStrong,
     color: theme.colors.onInk,
@@ -654,12 +698,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  secondaryButtonDanger: {
+    borderColor: theme.colors.negative,
+  },
   secondaryPressed: {
     backgroundColor: theme.colors.surfaceMuted,
+  },
+  secondaryPressedDanger: {
+    backgroundColor: theme.colors.negativeSoft,
   },
   secondaryButtonText: {
     ...theme.type.bodyStrong,
     color: theme.colors.ink,
+  },
+  secondaryButtonTextDanger: {
+    color: theme.colors.negative,
   },
   buttonDisabled: {
     opacity: 0.5,

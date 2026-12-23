@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { useData } from '../data/DataContext';
-import { Currency, LOSS_REASONS, SaleStatus } from '../db/types';
+import { Currency, LOSS_REASONS, SaleStatus, type Supplier } from '../db/types';
 import { money, theme } from '../theme';
 import {
   ChipGroup,
@@ -28,12 +28,19 @@ function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'No se pudo guardar. Intenta de nuevo.';
 }
 
-export function SupplierForm({ onClose }: { onClose: () => void }) {
-  const { addSupplier } = useData();
-  const [name, setName] = useState('');
-  const [note, setNote] = useState('');
+export function SupplierForm({
+  onClose,
+  supplier,
+}: {
+  onClose: () => void;
+  supplier?: Supplier;
+}) {
+  const { addSupplier, updateSupplier } = useData();
+  const [name, setName] = useState(supplier?.name ?? '');
+  const [note, setNote] = useState(supplier?.note ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const isEditing = Boolean(supplier);
 
   const submit = async () => {
     if (!name.trim() || saving) {
@@ -42,7 +49,11 @@ export function SupplierForm({ onClose }: { onClose: () => void }) {
     setSaving(true);
     setError('');
     try {
-      await addSupplier(name, note);
+      if (supplier) {
+        await updateSupplier(supplier.id, name, note);
+      } else {
+        await addSupplier(name, note);
+      }
       onClose();
     } catch (cause) {
       setError(errorText(cause));
@@ -54,10 +65,10 @@ export function SupplierForm({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell
       visible
-      title="Nuevo proveedor"
+      title={isEditing ? 'Editar proveedor' : 'Nuevo proveedor'}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={saving ? 'Guardando…' : 'Guardar proveedor'}
+      submitLabel={saving ? 'Guardando…' : isEditing ? 'Guardar cambios' : 'Guardar proveedor'}
       canSubmit={Boolean(name.trim()) && !saving}
     >
       <Field label="Nombre del proveedor">
@@ -81,8 +92,60 @@ export function SupplierForm({ onClose }: { onClose: () => void }) {
   );
 }
 
+export function RemoveSupplierForm({
+  supplier,
+  onClose,
+}: {
+  supplier: Supplier;
+  onClose: () => void;
+}) {
+  const { setSupplierActive } = useData();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async () => {
+    if (saving) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await setSupplierActive(supplier.id, false);
+      onClose();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      visible
+      title="Eliminar proveedor"
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel={saving ? 'Eliminando…' : 'Eliminar de la lista'}
+      submitTone="danger"
+      canSubmit={!saving}
+    >
+      <Text style={styles.confirmTitle}>¿Quitar a {supplier.name} de tu lista?</Text>
+      <Text style={styles.confirmText}>
+        No se borrarán sus datos: sus productos, ventas y comisiones se conservarán y seguirán
+        contando en los resúmenes.
+      </Text>
+      <Text style={styles.confirmText}>
+        Dejará de aparecer en la lista y en los formularios de productos y ventas nuevos. Podrás
+        recuperarlo desde «Ver eliminados».
+      </Text>
+      <FormError message={error} />
+    </ModalShell>
+  );
+}
+
 export function ProductForm({ onClose }: { onClose: () => void }) {
   const { suppliers, addProduct } = useData();
+  const activeSuppliers = suppliers.filter((supplier) => supplier.active);
   const [name, setName] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [supplierPanelOpen, setSupplierPanelOpen] = useState(false);
@@ -94,10 +157,13 @@ export function ProductForm({ onClose }: { onClose: () => void }) {
 
   const price = parseAmount(priceText);
   const commission = parseAmount(commissionText);
-  const canSubmit = Boolean(name.trim() && supplierId && price > 0) && !saving;
+  const selectedSupplier = activeSuppliers.find(
+    (supplier) => String(supplier.id) === supplierId
+  );
+  const canSubmit = Boolean(name.trim() && selectedSupplier && price > 0) && !saving;
 
   const submit = async () => {
-    if (!canSubmit) {
+    if (!canSubmit || !selectedSupplier) {
       return;
     }
     setSaving(true);
@@ -105,7 +171,7 @@ export function ProductForm({ onClose }: { onClose: () => void }) {
     try {
       await addProduct({
         name,
-        supplierId: Number(supplierId),
+        supplierId: selectedSupplier.id,
         price,
         commission,
         commissionCurrency,
@@ -127,9 +193,11 @@ export function ProductForm({ onClose }: { onClose: () => void }) {
       submitLabel={saving ? 'Guardando…' : 'Guardar producto'}
       canSubmit={canSubmit}
     >
-      {suppliers.length === 0 ? (
+      {activeSuppliers.length === 0 ? (
         <Text style={styles.warning}>
-          Primero registra un proveedor en la pestaña Proveedores.
+          {suppliers.length === 0
+            ? 'Primero registra un proveedor en la pestaña Proveedores.'
+            : 'No hay proveedores activos. Agrega uno nuevo o reactiva uno en la pestaña Proveedores.'}
         </Text>
       ) : null}
 
@@ -144,7 +212,7 @@ export function ProductForm({ onClose }: { onClose: () => void }) {
 
       <Field label="Proveedor" elevated={supplierPanelOpen}>
         <SelectField
-          options={suppliers.map((supplier) => ({
+          options={activeSuppliers.map((supplier) => ({
             value: String(supplier.id),
             label: supplier.name,
           }))}
@@ -204,7 +272,13 @@ export function SaleForm({
   onClose: () => void;
   defaultStatus?: SaleStatus;
 }) {
-  const { products, addSale } = useData();
+  const { suppliers, products, addSale } = useData();
+  const activeSupplierIds = new Set(
+    suppliers.filter((supplier) => supplier.active).map((supplier) => supplier.id)
+  );
+  const selectableProducts = products.filter((product) =>
+    activeSupplierIds.has(product.supplierId)
+  );
   const [productId, setProductId] = useState('');
   const [productPanelOpen, setProductPanelOpen] = useState(false);
   const [customer, setCustomer] = useState('');
@@ -218,7 +292,7 @@ export function SaleForm({
 
   const selectProduct = (nextId: string) => {
     setProductId(nextId);
-    const product = products.find((item) => String(item.id) === nextId);
+    const product = selectableProducts.find((item) => String(item.id) === nextId);
     if (product) {
       setValueText(String(Math.round(product.price)));
       setCommissionText(String(Math.round(product.commission)));
@@ -227,11 +301,13 @@ export function SaleForm({
 
   const value = parseAmount(valueText);
   const commission = parseAmount(commissionText);
-  const selectedProduct = products.find((item) => String(item.id) === productId);
+  const selectedProduct = selectableProducts.find((item) => String(item.id) === productId);
   const commissionCurrency: Currency = selectedProduct?.commissionCurrency ?? 'CUP';
   const needsReason = status === 'perdida';
   const canSubmit =
-    Boolean(productId && customer.trim() && value > 0) && (!needsReason || Boolean(reason)) && !saving;
+    Boolean(selectedProduct && customer.trim() && value > 0) &&
+    (!needsReason || Boolean(reason)) &&
+    !saving;
 
   const submit = async () => {
     if (!canSubmit) {
@@ -267,15 +343,17 @@ export function SaleForm({
       submitLabel={saving ? 'Guardando…' : 'Guardar'}
       canSubmit={canSubmit}
     >
-      {products.length === 0 ? (
+      {selectableProducts.length === 0 ? (
         <Text style={styles.warning}>
-          Primero registra un proveedor y un producto para poder registrar ventas.
+          {products.length === 0
+            ? 'Primero registra un proveedor y un producto para poder registrar ventas.'
+            : 'No hay productos de proveedores activos. Agrega un producto o reactiva al proveedor en la pestaña Proveedores.'}
         </Text>
       ) : null}
 
       <Field label="Producto" elevated={productPanelOpen}>
         <SelectField
-          options={products.map((product) => ({
+          options={selectableProducts.map((product) => ({
             value: String(product.id),
             label: `${product.name} (${product.supplierName})`,
           }))}
@@ -367,5 +445,13 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 9,
+  },
+  confirmTitle: {
+    ...theme.type.bodyStrong,
+    color: theme.colors.ink,
+  },
+  confirmText: {
+    ...theme.type.body,
+    color: theme.colors.inkSoft,
   },
 });

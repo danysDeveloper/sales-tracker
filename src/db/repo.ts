@@ -66,6 +66,32 @@ export async function addSupplier(db: SQLiteDatabase, name: string, note: string
   );
 }
 
+export async function updateSupplier(
+  db: SQLiteDatabase,
+  id: number,
+  name: string,
+  note: string
+): Promise<void> {
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    throw new Error('El nombre del proveedor es obligatorio.');
+  }
+  await db.runAsync(
+    'UPDATE suppliers SET name = ?, note = ? WHERE id = ?',
+    trimmedName,
+    note.trim(),
+    id
+  );
+}
+
+export async function setSupplierActive(
+  db: SQLiteDatabase,
+  id: number,
+  active: boolean
+): Promise<void> {
+  await db.runAsync('UPDATE suppliers SET active = ? WHERE id = ?', active ? 1 : 0, id);
+}
+
 export async function listProducts(db: SQLiteDatabase): Promise<Product[]> {
   const rows = await db.getAllAsync<ProductRow>(
     `SELECT p.id, p.name, p.supplier_id, s.name AS supplier_name, p.price, p.commission,

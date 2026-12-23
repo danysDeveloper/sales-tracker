@@ -2,21 +2,67 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useData } from '../data/DataContext';
 import { commissionTotals, supplierStats } from '../db/aggregate';
+import type { Supplier } from '../db/types';
 import { amount, theme } from '../theme';
-import { SupplierForm } from './EntryForms';
-import { PrimaryButton } from './forms';
-import { Badge, Bar, Card, EmptyNote, ScreenHeader } from './ui';
+import { RemoveSupplierForm, SupplierForm } from './EntryForms';
+import { FormError, PrimaryButton, SecondaryButton } from './forms';
+import { Badge, Bar, Card, EmptyNote, ScreenHeader, SectionTitle } from './ui';
+
+function actionErrorText(cause: unknown): string {
+  return cause instanceof Error
+    ? cause.message
+    : 'No se pudo actualizar el proveedor. Intenta de nuevo.';
+}
 
 const SalesBySupplier: React.FC = () => {
-  const { suppliers, products, sales } = useData();
+  const { suppliers, products, sales, setSupplierActive } = useData();
   const [formVisible, setFormVisible] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [removingSupplier, setRemovingSupplier] = useState<Supplier | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [busySupplierId, setBusySupplierId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState('');
 
-  const stats = supplierStats(suppliers, products, sales);
+  const activeSuppliers = suppliers.filter((supplier) => supplier.active);
+  const removedSuppliers = suppliers.filter((supplier) => !supplier.active);
+  const stats = supplierStats(activeSuppliers, products, sales);
   const closedSales = sales.filter((sale) => sale.status !== 'perdida');
   const totalSales = closedSales.reduce((sum, sale) => sum + sale.value, 0);
   const paidSales = closedSales.filter((sale) => sale.status === 'cobrada');
   const totals = commissionTotals(paidSales);
-  const activeCount = suppliers.filter((supplier) => supplier.active).length;
+  const activeCount = activeSuppliers.length;
+
+  const openEdit = (id: number) => {
+    const target = suppliers.find((supplier) => supplier.id === id);
+    if (target) {
+      setEditingSupplier(target);
+    }
+  };
+
+  const openRemove = (id: number) => {
+    const target = suppliers.find((supplier) => supplier.id === id);
+    if (target) {
+      setRemovingSupplier(target);
+    }
+  };
+
+  const reactivate = async (supplier: Supplier) => {
+    if (busySupplierId !== null) {
+      return;
+    }
+    setActionError('');
+    setBusySupplierId(supplier.id);
+    try {
+      await setSupplierActive(supplier.id, true);
+      if (removedSuppliers.length === 1) {
+        setShowRemoved(false);
+      }
+    } catch (cause) {
+      setActionError(actionErrorText(cause));
+    } finally {
+      setBusySupplierId(null);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -88,6 +134,17 @@ const SalesBySupplier: React.FC = () => {
         </Card>
       )}
 
+      {suppliers.length > 0 && activeSuppliers.length === 0 ? (
+        <Card style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>No tienes proveedores activos</Text>
+          <EmptyNote>
+            Agrega uno nuevo o revisa los eliminados para reactivar el que necesites.
+          </EmptyNote>
+        </Card>
+      ) : null}
+
+      {actionError ? <FormError message={actionError} /> : null}
+
       {stats.map((supplier, index) => (
         <Card key={supplier.id}>
           <View style={styles.rowTop}>
@@ -101,10 +158,7 @@ const SalesBySupplier: React.FC = () => {
                 </Text>
               ) : null}
             </View>
-            <Badge
-              label={supplier.active ? 'Activo' : 'Pausado'}
-              tone={supplier.active ? 'positive' : 'neutral'}
-            />
+            <Badge label="Activo" tone="positive" />
           </View>
 
           <View style={styles.metrics}>
@@ -162,10 +216,80 @@ const SalesBySupplier: React.FC = () => {
                 : 'Sin ventas cerradas todavía'}
             </Text>
           </View>
+
+          <View style={styles.actions}>
+            <View style={styles.actionSlot}>
+              <SecondaryButton label="Editar" onPress={() => openEdit(supplier.id)} />
+            </View>
+            <View style={styles.actionSlot}>
+              <SecondaryButton
+                label="Eliminar"
+                tone="danger"
+                onPress={() => openRemove(supplier.id)}
+              />
+            </View>
+          </View>
         </Card>
       ))}
 
+      {removedSuppliers.length > 0 ? (
+        <View style={styles.removedSection}>
+          <SecondaryButton
+            label={showRemoved ? 'Ocultar eliminados' : `Ver eliminados (${removedSuppliers.length})`}
+            onPress={() => setShowRemoved((current) => !current)}
+          />
+          {showRemoved ? (
+            <View style={styles.removedList}>
+              <SectionTitle>{`Proveedores eliminados (${removedSuppliers.length})`}</SectionTitle>
+              <EmptyNote>
+                No aparecen en la lista ni en los formularios de productos y ventas nuevos. Sus
+                productos, ventas y comisiones históricas se conservan.
+              </EmptyNote>
+              {removedSuppliers.map((supplier) => (
+                <Card key={supplier.id} style={styles.removedCard}>
+                  <View style={styles.rowTop}>
+                    <View style={styles.nameWrap}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {supplier.name}
+                      </Text>
+                      {supplier.note ? (
+                        <Text style={styles.note} numberOfLines={2}>
+                          {supplier.note}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Badge label="Eliminado" tone="neutral" />
+                  </View>
+                  <View style={styles.removedAction}>
+                    <SecondaryButton
+                      label={busySupplierId === supplier.id ? 'Reactivando…' : 'Reactivar'}
+                      disabled={busySupplierId !== null}
+                      onPress={() => {
+                        void reactivate(supplier);
+                      }}
+                    />
+                  </View>
+                </Card>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       {formVisible ? <SupplierForm onClose={() => setFormVisible(false)} /> : null}
+      {editingSupplier ? (
+        <SupplierForm
+          key={editingSupplier.id}
+          supplier={editingSupplier}
+          onClose={() => setEditingSupplier(null)}
+        />
+      ) : null}
+      {removingSupplier ? (
+        <RemoveSupplierForm
+          supplier={removingSupplier}
+          onClose={() => setRemovingSupplier(null)}
+        />
+      ) : null}
     </View>
   );
 };
@@ -263,6 +387,26 @@ const styles = StyleSheet.create({
   shareText: {
     ...theme.type.label,
     color: theme.colors.muted,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+  },
+  actionSlot: {
+    flex: 1,
+  },
+  removedSection: {
+    gap: 12,
+  },
+  removedList: {
+    gap: 12,
+  },
+  removedCard: {
+    backgroundColor: theme.colors.surfaceMuted,
+  },
+  removedAction: {
+    marginTop: 12,
   },
 });
 

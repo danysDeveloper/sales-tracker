@@ -27,7 +27,7 @@ La interfaz está diseñada con enfoque **mobile-first**, navegación por pesta�
 ## Características principales
 
 - **Resumen financiero**: comisiones cobradas y pendientes separadas por moneda (USD y CUP), filtros por mes, trimestre o año, ticket promedio, tasa de cierre, gráfico de comisiones mensuales y motivo principal de pérdida.
-- **Proveedores**: alta de proveedores con nota y estado activo, ventas y comisiones asociadas, participación sobre el total y métricas agregadas.
+- **Proveedores**: alta, edición de nombre y nota, y eliminación lógica con reactivación desde *Ver eliminados*. Eliminar un proveedor lo oculta de la lista y de los formularios de nuevos productos y ventas, pero conserva sus productos, ventas y comisiones históricas; incluye ventas y comisiones asociadas, participación sobre el total y métricas agregadas.
 - **Productos**: catálogo por proveedor, precio en USD, comisión configurable en USD o CUP (el formulario propone CUP por defecto; la base usa USD como valor por defecto para registros migrados), ranking por ventas y comisión acumulada.
 - **Registro de ventas**: formulario con selector flotante de producto, cliente, estado (`cobrada`, `pendiente` o `perdida`), valor y comisión heredada del producto (monto y moneda). Si el estado es `perdida`, se solicita el motivo y, para `Otra`, la explicación opcional.
 - **Registro de pérdidas**: motivo (`Precio`, `Competencia`, `Producto`, `Servicio` u `Otra`), valor no cerrado, comisión perdida y distribución completa por motivo. Al elegir `Otra` aparece un campo opcional de explicación que se guarda y se muestra en la tarjeta de la pérdida.
@@ -72,7 +72,7 @@ sales-tracker/
 ### Flujo de datos
 
 1. `App.tsx` inicializa `SQLiteProvider` con la base `ventas.db` y ejecuta `migrateDbIfNeeded` antes de montar la interfaz.
-2. `DataProvider` carga proveedores, productos y ventas desde `src/db/repo.ts` y expone operaciones `addSupplier`, `addProduct` y `addSale`.
+2. `DataProvider` carga proveedores, productos y ventas desde `src/db/repo.ts` y expone operaciones `addSupplier`, `updateSupplier`, `setSupplierActive`, `addProduct` y `addSale`.
 3. Las pantallas consumen `useData()` y `src/db/aggregate.ts` para calcular métricas derivadas.
 4. Cada alta se inserta con consultas parametrizadas (`?`) y luego se recarga el snapshot local.
 
@@ -111,7 +111,7 @@ Desde la terminal de Expo puedes abrir la app en:
 
 ## Uso
 
-1. **Agrega tus proveedores** en la pestaña *Proveedores* (nombre, nota opcional).
+1. **Agrega tus proveedores** en la pestaña *Proveedores* (nombre, nota opcional). Puedes editar su nombre y nota, o eliminarlos de la lista sin borrar sus datos: dejan de aparecer en los formularios de productos y ventas nuevos, siguen contando en los resúmenes históricos y pueden reactivarse desde *Ver eliminados*.
 2. **Crea productos** en *Productos*: asígnalos a un proveedor, define precio en USD y comisión en USD o CUP.
 3. **Registra una venta** desde *Resumen*: elige el producto, completa cliente, estado (`cobrada`, `pendiente` o `perdida`), valor y comisión. El valor y la comisión se prellenan desde el producto y la moneda de comisión se hereda. Si eliges `perdida`, se solicita el motivo y, para `Otra`, la explicación opcional.
 4. **Registra una pérdida** desde *Pérdidas*: selecciona el motivo. Si eliges `Otra`, puedes añadir una explicación opcional; se mostrará en la tarjeta de la pérdida.
@@ -129,6 +129,7 @@ La base local se llama `ventas.db` y usa `PRAGMA user_version` para versionar el
 
 - **v2**: añade `commission_currency` a `products` y `sales`; los registros existentes quedan en USD.
 - **v3**: añade `loss_note` a `sales`; la nota solo se persiste cuando el estado es `perdida` y el motivo es `Otra`, recortando espacios.
+- **Eliminación lógica de proveedores**: *Eliminar* solo cambia `suppliers.active` a `0`; no se ejecuta `DELETE` ni se modifican productos o ventas relacionados. Los proveedores inactivos se ocultan de la lista principal y de los selectores de nuevos registros, y pueden reactivarse con `active = 1`.
 - Los valores por defecto `USD` de la base aplican a registros existentes y migrados; el formulario de productos propone `CUP` para las altas nuevas.
 - La migración es **aditiva y autorreparable**: verifica las columnas faltantes aunque `user_version` ya esté actualizado, no borra filas ni reescribe datos y no toca bases con versión superior.
 - Los importes visibles se muestran sin centavos y con su moneda; los cálculos de comisiones se agrupan por USD y CUP.

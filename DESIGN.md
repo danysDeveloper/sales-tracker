@@ -7,7 +7,7 @@ Sales Tracker es una aplicación móvil **offline-first** para que un intermedia
 ## Funcionalidades
 
 - **Resumen**: comisiones cobradas y pendientes por moneda (USD/CUP), filtros por mes, trimestre o año, ticket promedio, tasa de cierre, gráfico de comisiones mensuales y motivo principal de pérdida.
-- **Proveedores**: alta de proveedores con nota y estado activo, ventas y comisiones asociadas y participación sobre el total.
+- **Proveedores**: alta y edición de nombre y nota, eliminación lógica con confirmación y reactivación desde *Ver eliminados*; los proveedores eliminados se ocultan de la lista y de los selectores de nuevos productos y ventas sin borrar datos históricos. Incluye ventas y comisiones asociadas y participación sobre el total.
 - **Pérdidas**: registro con motivo (`Precio`, `Competencia`, `Producto`, `Servicio` u `Otra`), explicación opcional cuando el motivo es `Otra`, distribución completa por motivo y últimas salidas.
 - **Productos**: catálogo por proveedor, precio en USD, comisión configurable en USD o CUP, ranking por ventas y comisión acumulada.
 
